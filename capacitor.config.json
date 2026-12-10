@@ -1,0 +1,9 @@
+{
+  "appId": "com.kurt27.kurtshare",
+  "appName": "KurtShare Pro",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": true
+  }
+}
