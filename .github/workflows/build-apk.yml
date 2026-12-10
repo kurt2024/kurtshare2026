@@ -12,7 +12,7 @@ jobs:
       - name: Depoyu Cek
         uses: actions/checkout@v4
 
-      - name: Node.js Kur
+      - name: Node.js 20 Kur
         uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -23,32 +23,76 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Web Klasorunu Hazirla
+      - name: Web Klasorunu ve index.html Dosyasini Otomatik Hazirla
         run: |
           mkdir -p www
-          cp index.html www/index.html
+          FOUND_HTML=$(find . -maxdepth 3 -iname "index.html" -not -path "./www/*" -not -path "./android/*" | head -n 1)
+          if [ -n "$FOUND_HTML" ]; then
+            echo "Bulunan HTML: $FOUND_HTML"
+            cp "$FOUND_HTML" www/index.html
+          elif [ ! -f "www/index.html" ]; then
+            echo "HATA: Depoda index.html bulunamadi! Depodaki mevcut dosyalar:"
+            ls -la
+            exit 1
+          fi
 
-      - name: Bagimliliklari Kur (Lock Dosyasi Gerektirmez)
-        run: npm install
-
-      - name: Capacitor Android Platformunu Ekle ve Senkronize Et
+      - name: Eksikse package.json ve capacitor.config.json Olustur
         run: |
+          if [ ! -f "package.json" ]; then
+            cat << 'EOF' > package.json
+          {
+            "name": "kurtshare-pro",
+            "version": "1.0.0",
+            "dependencies": {
+              "@capacitor/android": "^6.1.2",
+              "@capacitor/cli": "^6.1.2",
+              "@capacitor/core": "^6.1.2",
+              "@capacitor/filesystem": "^6.0.1",
+              "@capacitor/share": "^6.0.2"
+            }
+          }
+          EOF
+          fi
+
+          if [ ! -f "capacitor.config.json" ]; then
+            cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "com.kurt27.kurtshare",
+            "appName": "KurtShare Pro",
+            "webDir": "www",
+            "bundledWebRuntime": false,
+            "android": {
+              "allowMixedContent": true
+            }
+          }
+          EOF
+          fi
+
+      - name: Bagimliliklari Kur
+        run: npm install --no-audit --no-fund
+
+      - name: Android Projesini Olustur ve Senkronize Et
+        run: |
+          rm -rf android
           npx cap add android
           npx cap sync android
 
-      - name: AndroidManifest Dosya Erisim Izinlerini Ekle
+      - name: AndroidManifest Ag ve Depolama Izinlerini Ekle
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />|g' $MANIFEST
+          if ! grep -q "ACCESS_WIFI_STATE" "$MANIFEST"; then
+            sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />|g' "$MANIFEST"
+          fi
 
       - name: Debug APK Derle
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
 
-      - name: APK Dosyasini Yukle
+      - name: APK Dosyasini Artifact Olarak Yukle
         uses: actions/upload-artifact@v4
         with:
-          name: KurtShare-Pro-v1.0
+          name: KurtShare-Pro-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
